@@ -258,7 +258,7 @@ canvas {
   position: relative;
   display: flex;
   align-items: stretch;
-  min-width: max-content;
+  min-width: 100%;
   width: max-content;
   height: 100%;
   padding-right: 120px;
@@ -1018,11 +1018,77 @@ canvas {
   justify-content: center;
   gap: 4px;
   background: #f8f3e9;
+  border: 1.5px dashed rgba(140, 120, 96, 0.32);
 }
 
-.empty-num { font-family: var(--font-mono); font-size: 13px; color: var(--accent); }
+.empty-mat-sm { gap: 2px; }
+.empty-mat-sm .empty-num { font-size: 9px; }
+.empty-mat-sm .empty-prompt { font-size: 16px; }
+
+.empty-num { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--accent); }
 .empty-prompt { font-family: var(--font-serif); font-style: italic; font-size: 21px; color: var(--ink-2); }
-.open-plaque { text-align: center; }
+.open-plaque { text-align: left; }
+.open-frame-placeholder .open-plaque { text-align: center; }
+
+.open-pedestal-air {
+  width: 130px;
+  height: 110px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 12px;
+}
+
+.open-cube-hint {
+  width: 66px;
+  height: 66px;
+  border-radius: 14px;
+  border: 2px dashed rgba(140, 120, 96, 0.42);
+  background: rgba(251, 249, 244, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 28px;
+  font-weight: 400;
+  box-shadow: 0 10px 20px rgba(34, 24, 14, 0.08);
+  animation: float-hint 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes float-hint {
+  from { transform: translateY(0); }
+  to { transform: translateY(-6px); }
+}
+
+.empty-screen-mat {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: radial-gradient(circle at 50% 45%, #23334c 0%, #121722 100%);
+  color: #f4efe6;
+}
+
+.empty-screen-plus {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(246, 213, 92, 0.6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: #f6d55c;
+}
+
+.empty-screen-lbl {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 16px;
+  color: rgba(250, 247, 240, 0.85);
+}
 
 .empty-wing-note {
   align-self: center;
@@ -1965,8 +2031,18 @@ canvas {
 }
 
 /* ==========================================================================
-   Responsive — Mobile (<= 840px)
+   Responsive — Compact Laptop (<= 1220px) & Mobile (<= 840px)
    ========================================================================== */
+
+@media (max-width: 1220px) {
+  .hud-meta { display: none; }
+}
+
+@media (max-width: 1020px) {
+  .hud-btn .btn-lbl { display: none; }
+  .hud-btn { width: 38px; padding: 0; justify-content: center; }
+  .wing-pill { padding: 6px 9px; font-size: 12px; }
+}
 
 @media (max-width: 840px) {
   .museum-hud {

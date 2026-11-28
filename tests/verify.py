@@ -47,7 +47,50 @@ def main():
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, args=["--disable-dev-shm-usage"])
+
+            # 0. Empty Museum Hall on Wide 1920x1080 Monitor (?local=1) — edge-to-edge wall/floor + interactive open stations!
+            ctx_wide = browser.new_context(viewport={"width": 1920, "height": 1080})
+            pw = ctx_wide.new_page()
+            wide_errs = []
+            pw.on("console", lambda m: wide_errs.append(m.text) if m.type == "error" else None)
+            pw.on("pageerror", lambda e: wide_errs.append(str(e)))
+            pw.goto(f"{base}?local=1", wait_until="networkidle")
+            pw.wait_for_selector(".open-station-bay", timeout=8000)
+            time.sleep(0.35)
+            wide_geom = pw.evaluate("""() => {
+              const cor = document.getElementById('museum-corridor').getBoundingClientRect();
+              const fl = document.querySelector('.arch-floor').getBoundingClientRect();
+              const btn = document.getElementById('open-studio-btn').getBoundingClientRect();
+              return {
+                vw: window.innerWidth,
+                corW: Math.round(cor.width),
+                floorRight: Math.round(fl.right),
+                btnRight: Math.round(btn.right),
+                stations: document.querySelectorAll('.open-station-bay').length,
+              };
+            }""")
+            check(
+                wide_geom["corW"] >= 1920 and wide_geom["floorRight"] >= 1920 and wide_geom["btnRight"] <= 1910 and wide_geom["stations"] == 5 and len(wide_errs) == 0,
+                "Wide 1920x1080 empty museum spans 100% edge-to-edge with 5 interactive open stations and zero clipping",
+                f"geom={wide_geom}",
+            )
+            pw.screenshot(path=os.path.join(SHOTS_DIR, "00_empty_1920x1080.png"))
+
+            # Verify filtered empty wing STILL spans 100% edge-to-edge on 1920px wide screen!
+            pw.click('.wing-pill[data-wing="sculpture"]')
+            time.sleep(0.2)
+            wing_floor_r = pw.evaluate("() => Math.round(document.querySelector('.arch-floor').getBoundingClientRect().right)")
+            check(wing_floor_r >= 1920, "Filtered empty wing on 1920px wide monitor still spans 100% edge-to-edge", f"floorRight={wing_floor_r}")
+            pw.click('.wing-pill[data-wing="all"]')
+            time.sleep(0.2)
+
+            # Clicking the Open Wooden Easel station opens Studio straight to Small on Easel!
+            pw.locator('.open-station-bay.bay-easel .exhibit-trigger').click()
+            pw.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
+            easel_preselected = pw.locator("#preview-easel-legs").is_visible()
+            check(easel_preselected, "Clicking the Open Wooden Easel station opens Studio preselected to Small on Easel")
+            ctx_wide.close()
 
             # 1. Entrance Atrium & Walkable Sunlit Museum Hall (?demo=7)
             ctx = browser.new_context(viewport={"width": 1366, "height": 860})

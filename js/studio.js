@@ -1190,10 +1190,27 @@ window.PixelStudio = (() => {
       syncPreviewPlaque();
     }
 
-    function open(initialMedium = null) {
+    function open(initialMedium = null, initialDisplay = null) {
       const saved = window.PixelStore.getSavedArtistName();
       if (saved && !el.artistInput.value.trim()) el.artistInput.value = saved;
       el.modal.hidden = false;
+      if (initialDisplay === 'easel' || initialDisplay === 'wall') {
+        if (initialMedium === 'interpretive') {
+          interpDisplay = initialDisplay;
+          el.interpDisplaySeg.querySelectorAll('.seg-opt').forEach((x) => {
+            const act = x.dataset.display === interpDisplay;
+            x.classList.toggle('active', act);
+            x.setAttribute('aria-pressed', String(act));
+          });
+        } else {
+          paintingDisplay = initialDisplay;
+          el.paintingDisplaySeg.querySelectorAll('.seg-opt').forEach((x) => {
+            const act = x.dataset.display === paintingDisplay;
+            x.classList.toggle('active', act);
+            x.setAttribute('aria-pressed', String(act));
+          });
+        }
+      }
       if (initialMedium) setMedium(initialMedium);
       else setMedium(medium);
       syncPreviewPlaque();

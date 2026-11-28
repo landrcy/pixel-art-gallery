@@ -339,6 +339,106 @@
     return bay;
   }
 
+  function createOpenStationBay(cfg) {
+    const bay = document.createElement('article');
+    bay.className = `exhibit-bay bay-${cfg.display} open-station-bay`;
+    bay.dataset.stationLabel = cfg.label;
+
+    const lamp = document.createElement('div');
+    lamp.className = 'bay-spotlight';
+    lamp.setAttribute('aria-hidden', 'true');
+    lamp.innerHTML = '<div class="lamp-head"></div><div class="lamp-cone"></div>';
+    bay.appendChild(lamp);
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'exhibit-trigger';
+    trigger.setAttribute('aria-label', `${cfg.title} — ${cfg.sub}`);
+
+    if (cfg.display === 'pedestal') {
+      const stage = document.createElement('div');
+      stage.className = 'pedestal-assembly';
+      stage.innerHTML = `
+        <div class="open-pedestal-air">
+          <div class="open-cube-hint" aria-hidden="true"><span>+</span></div>
+        </div>
+        <div class="marble-pedestal">
+          <div class="pedestal-top"></div>
+          <div class="pedestal-shaft">
+            <div class="pedestal-plaque">
+              <span class="pp-num">3D STUDIO</span>
+              <span class="pp-title">${cfg.title}</span>
+              <span class="pp-artist">${cfg.sub}</span>
+            </div>
+          </div>
+          <div class="pedestal-base"></div>
+          <div class="floor-shadow ped-shadow"></div>
+        </div>
+      `;
+      trigger.appendChild(stage);
+    } else if (cfg.display === 'easel') {
+      const easel = document.createElement('div');
+      easel.className = 'easel-assembly';
+      easel.innerHTML = `
+        <div class="easel-mast-top"></div>
+        <div class="frame-shell frame-oak easel-frame">
+          <div class="frame-mat empty-mat empty-mat-sm">
+            <span class="empty-num">EASEL</span>
+            <span class="empty-prompt">+ Paint</span>
+          </div>
+        </div>
+        <div class="easel-ledge"></div>
+        <div class="easel-legs"><span class="el-back"></span><span class="el-left"></span><span class="el-right"></span><span class="el-bar"></span></div>
+        <div class="floor-shadow easel-shadow"></div>
+      `;
+      trigger.appendChild(easel);
+    } else if (cfg.display === 'screen') {
+      const scr = document.createElement('div');
+      scr.className = 'cinema-screen-shell wall-cinema';
+      scr.innerHTML = `
+        <div class="cinema-bezel empty-screen-mat">
+          <span class="cinema-live-badge"><span class="live-dot"></span>VIDEO</span>
+          <span class="empty-screen-plus">+</span>
+          <span class="empty-screen-lbl">Animate frames</span>
+        </div>
+      `;
+      trigger.appendChild(scr);
+    } else {
+      const fr = document.createElement('div');
+      fr.className = `frame-shell frame-${cfg.frame || 'gold'} wall-big-frame`;
+      fr.innerHTML = `
+        <div class="frame-mat empty-mat">
+          <span class="empty-num">${cfg.eyebrow}</span>
+          <span class="empty-prompt">${cfg.prompt}</span>
+        </div>
+      `;
+      trigger.appendChild(fr);
+    }
+
+    if (cfg.display !== 'pedestal') {
+      const plaque = document.createElement('div');
+      plaque.className = 'bay-plaque open-plaque';
+      plaque.innerHTML = `
+        <div class="bay-plaque-row">
+          <span class="bay-plaque-title">${cfg.title}</span>
+          <span class="bay-plaque-tag">${cfg.tag}</span>
+        </div>
+        <div class="bay-plaque-meta">
+          <span class="bay-plaque-sig">${cfg.sub}</span>
+        </div>
+      `;
+      trigger.appendChild(plaque);
+    }
+
+    trigger.addEventListener('click', () => {
+      if (hallDraggedDist > 8) return;
+      studio.open(cfg.medium, cfg.initDisplay || null);
+    });
+
+    bay.appendChild(trigger);
+    return bay;
+  }
+
   function renderMuseumHall() {
     updateHeaderMeta();
     visibleWorks = activeWing === 'all'
@@ -348,8 +448,25 @@
     liveExhibits = [];
     el.exhibitsTrack.innerHTML = '';
 
+    const openWingBay = document.getElementById('open-wing-bay');
     const frag = document.createDocumentFragment();
-    if (visibleWorks.length === 0 && activeWing !== 'all' && works.length > 0) {
+
+    if (works.length === 0 && activeWing === 'all') {
+      // Fresh open museum: showcase all 5 interactive museum stations ready for visitors!
+      const stations = [
+        { display: 'wall', frame: 'gold', medium: 'painting', initDisplay: 'wall', eyebrow: '#01 · WALL', prompt: 'Hang a painting', title: 'Big Wall Painting', sub: '16×16 to 32×32 framed', tag: 'Wall', label: 'Open Wall Frame' },
+        { display: 'easel', medium: 'painting', initDisplay: 'easel', title: 'Small Easel Study', sub: 'Rest on a wooden easel', tag: 'Easel', label: 'Open Wooden Easel' },
+        { display: 'pedestal', medium: 'sculpture', title: 'Sculpt in 3D', sub: '8×8×8 marble plinth', label: 'Open Marble Pedestal' },
+        { display: 'screen', medium: 'video', title: 'Looping Pixel Video', sub: 'Frame-by-frame cinema', tag: 'Video', label: 'Open Cinema Screen' },
+        { display: 'wall', frame: 'ebony', medium: 'interpretive', initDisplay: 'wall', eyebrow: 'INTERPRETIVE', prompt: 'Paint or light', title: 'Interpretive Art', sub: 'Expressive or kinetic light', tag: 'Interpretive', label: 'Open Interpretive Wall' },
+      ];
+      stations.forEach((st, idx) => {
+        if (idx === 2) frag.appendChild(createMuseumProp('bench'));
+        if (idx === 4) frag.appendChild(createMuseumProp('plant'));
+        frag.appendChild(createOpenStationBay(st));
+      });
+      if (openWingBay) openWingBay.hidden = true;
+    } else if (visibleWorks.length === 0 && activeWing !== 'all') {
       const msg = document.createElement('div');
       msg.className = 'empty-wing-note';
       msg.innerHTML = `<p>No ${activeWing} works in this wing yet — be the first to create one!</p>`;
@@ -360,6 +477,7 @@
       b.addEventListener('click', () => studio.open(activeWing));
       msg.appendChild(b);
       frag.appendChild(msg);
+      if (openWingBay) openWingBay.hidden = false;
     } else {
       visibleWorks.forEach((work, idx) => {
         if (idx > 0 && idx % 3 === 0) {
@@ -367,6 +485,7 @@
         }
         frag.appendChild(createExhibitBay(work, idx));
       });
+      if (openWingBay) openWingBay.hidden = false;
     }
 
     el.exhibitsTrack.appendChild(frag);
@@ -385,33 +504,42 @@
 
   function updateHallProgress() {
     const vp = el.viewport;
-    const maxScroll = Math.max(1, vp.scrollWidth - vp.clientWidth);
-    const pct = Math.max(0, Math.min(1, vp.scrollLeft / maxScroll));
+    const maxScroll = Math.max(0, vp.scrollWidth - vp.clientWidth);
+    const pct = maxScroll > 0 ? Math.max(0, Math.min(1, vp.scrollLeft / maxScroll)) : 0;
     el.hallProgressFill.style.width = `${Math.round(pct * 100)}%`;
 
     el.walkLeftBtn.disabled = vp.scrollLeft <= 4;
-    el.walkRightBtn.disabled = vp.scrollLeft >= maxScroll - 4;
+    el.walkRightBtn.disabled = maxScroll <= 4 || vp.scrollLeft >= maxScroll - 4;
 
-    // Identify nearest exhibit to center of screen
+    // Identify nearest exhibit or station to center of screen
     if (vp.scrollLeft < 180) {
       el.hallPosLabel.textContent = 'Entrance Atrium';
       return;
     }
     const centerX = vp.clientWidth * 0.5;
-    let closest = null;
+    let closestBay = null;
     let bestD = Infinity;
     el.exhibitsTrack.querySelectorAll('.exhibit-bay').forEach((bay) => {
       const r = bay.getBoundingClientRect();
       const d = Math.abs(r.left + r.width * 0.5 - centerX);
       if (d < bestD) {
         bestD = d;
-        closest = bay.dataset.workId;
+        closestBay = bay;
       }
     });
-    const w = works.find((x) => x.id === closest);
-    if (w && bestD < 260) {
-      el.hallPosLabel.textContent = `#${w.n} · ${w.title}`;
-    } else if (pct > 0.92) {
+    if (closestBay && bestD < 280) {
+      if (closestBay.dataset.workId) {
+        const w = works.find((x) => x.id === closestBay.dataset.workId);
+        if (w) {
+          el.hallPosLabel.textContent = `#${w.n} · ${w.title}`;
+          return;
+        }
+      } else if (closestBay.dataset.stationLabel) {
+        el.hallPosLabel.textContent = closestBay.dataset.stationLabel;
+        return;
+      }
+    }
+    if (pct > 0.92) {
       el.hallPosLabel.textContent = 'Open Exhibition Wall';
     } else {
       el.hallPosLabel.textContent = 'Main Gallery Hall';
@@ -716,9 +844,23 @@
     });
 
     el.walkInBtn.addEventListener('click', () => {
-      if (visibleWorks.length > 0) scrollToExhibit(visibleWorks[0].id);
-      else el.viewport.scrollBy({ left: 460, behavior: 'smooth' });
+      if (visibleWorks.length > 0) {
+        scrollToExhibit(visibleWorks[0].id);
+      } else {
+        const firstBay = el.exhibitsTrack.querySelector('.exhibit-bay');
+        if (firstBay) {
+          const vpRect = el.viewport.getBoundingClientRect();
+          const bayRect = firstBay.getBoundingClientRect();
+          const absLeft = bayRect.left - vpRect.left + el.viewport.scrollLeft;
+          const targetLeft = Math.max(240, absLeft - el.viewport.clientWidth * 0.42 + bayRect.width * 0.5);
+          el.viewport.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        } else {
+          el.viewport.scrollBy({ left: 460, behavior: 'smooth' });
+        }
+      }
     });
+
+    window.addEventListener('resize', updateHallProgress);
 
     el.openStudioBtn.addEventListener('click', () => studio.open());
     el.atriumCreateBtn.addEventListener('click', () => studio.open());
