@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end Playwright verification + visual screenshot capture for Pixel Art Gallery."""
+"""End-to-end Playwright verification + visual screenshot capture for Pixel Art Gallery (v2 Walkable Museum)."""
 
 import functools
 import http.server
@@ -11,7 +11,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHOTS_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/4fb94050-232b-4b60-ae8d-c21d413f9373/scratch/pixel_gallery_shots"
+SHOTS_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/4fb94050-232b-4b60-ae8d-c21d413f9373/scratch/pixel_gallery_shots_v2"
 os.makedirs(SHOTS_DIR, exist_ok=True)
 
 
@@ -49,22 +49,7 @@ def main():
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
 
-            # 1. Empty state check (?local=1)
-            ctx_empty = browser.new_context(viewport={"width": 1366, "height": 860})
-            pe = ctx_empty.new_page()
-            errs_empty = []
-            pe.on("console", lambda m: errs_empty.append(m.text) if m.type == "error" else None)
-            pe.on("pageerror", lambda e: errs_empty.append(str(e)))
-            pe.goto(f"{base}?local=1", wait_until="networkidle")
-            pe.wait_for_selector("#gallery-empty:not([hidden])", timeout=8000)
-            check(
-                pe.title() == "Pixel Art Gallery" and pe.locator("#gallery-empty").is_visible(),
-                "Clean empty gallery wall invites Visitor #1 to paint",
-            )
-            pe.screenshot(path=os.path.join(SHOTS_DIR, "04_empty_wall.png"))
-            ctx_empty.close()
-
-            # 2. Salon Gallery Wall & Studio visual test (?demo=6)
+            # 1. Entrance Atrium & Walkable Sunlit Museum Hall (?demo=7)
             ctx = browser.new_context(viewport={"width": 1366, "height": 860})
             page = ctx.new_page()
             console_errors = []
@@ -72,157 +57,289 @@ def main():
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: page_errors.append(str(e)))
 
-            page.goto(f"{base}?demo=6", wait_until="networkidle")
-            page.wait_for_selector(".art-card", timeout=8000)
-            cards = page.locator(".art-card").count()
-            overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
-            check(cards == 6 and not overflow, "Sunlit salon gallery wall renders all 6 framed artworks with zero horizontal overflow", f"cards={cards}")
-            page.screenshot(path=os.path.join(SHOTS_DIR, "01_gallery_wall.png"))
+            page.goto(f"{base}?demo=7", wait_until="networkidle")
+            page.wait_for_selector(".exhibit-bay", timeout=8000)
+            time.sleep(0.35)
 
-            # Search & Sort check
-            page.fill("#gallery-search", "Clara")
-            time.sleep(0.15)
-            clara_cnt = page.locator(".art-card").count()
-            check(clara_cnt == 1, "Search filters cleanly by artist signature", f"matches={clara_cnt}")
-            page.fill("#gallery-search", "")
-            time.sleep(0.15)
+            title_ok = page.title() == "Pixel Art Gallery"
+            bays_cnt = page.locator(".exhibit-bay").count()
+            wall_cnt = page.locator(".exhibit-bay.bay-wall").count()
+            easel_cnt = page.locator(".exhibit-bay.bay-easel").count()
+            pedestal_cnt = page.locator(".exhibit-bay.bay-pedestal").count()
+            screen_cnt = page.locator(".exhibit-bay.bay-screen").count()
+            atrium_vis = page.locator("#atrium-bay").is_visible()
+            visitor_vis = page.locator("#visitor-sprite").is_visible()
+            no_doc_overflow = page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
 
-            # Inspect Lightbox + Arrow Walk + Palette Swatches + Flag Form
-            page.locator(".art-card").first.click()
+            check(
+                title_ok and atrium_vis and visitor_vis and no_doc_overflow,
+                "Museum Entrance Atrium & visitor silhouette render cleanly with exact title",
+                f"title='{page.title()}', bays={bays_cnt}",
+            )
+            check(
+                bays_cnt == 7 and wall_cnt >= 2 and easel_cnt >= 2 and pedestal_cnt == 2 and screen_cnt == 1,
+                "All 4 physical display types mount in the hall (Wall, Wooden Easel, Marble Pedestal, Cinema Screen)",
+                f"wall={wall_cnt}, easel={easel_cnt}, pedestal={pedestal_cnt}, screen={screen_cnt}",
+            )
+            page.screenshot(path=os.path.join(SHOTS_DIR, "01_entrance_atrium.png"))
+
+            # Walk right into the museum hall so Wall, Easel, Pedestal Sculpture & Cinema Screen are visible
+            page.click("#walk-in-btn")
+            time.sleep(0.75)
+            scroll_after_walk = page.evaluate("() => document.getElementById('museum-viewport').scrollLeft")
+            check(scroll_after_walk > 100, "Clicking 'Walk Into Hall ->' smoothly strolls visitor into the corridor", f"scrollLeft={int(scroll_after_walk)}")
+
+            # Position corridor specifically so Wall Painting, Wooden Easel, Marble Pedestal Sculpture & Cinema Screen appear together
+            page.evaluate("() => window.__gallery.scrollTo(620)")
+            time.sleep(0.45)
+            pos_label = page.locator("#hall-position-label").text_content()
+            check(pos_label != "Entrance Atrium", "Stroll indicator updates live to current exhibit while walking", f"label='{pos_label}'")
+            page.screenshot(path=os.path.join(SHOTS_DIR, "02_museum_hall_exhibits.png"))
+
+            # Also scroll further down the hall to inspect Cinema Screen, Kinetic Light & Expressive Easel + Open Wall
+            page.evaluate("() => window.__gallery.scrollTo(1750)")
+            time.sleep(0.45)
+            page.screenshot(path=os.path.join(SHOTS_DIR, "02b_hall_video_kinetic_end.png"))
+
+            # 2. Wing filter pills + Museum Directory jump
+            page.click('.wing-pill[data-wing="sculpture"]')
+            time.sleep(0.25)
+            sc_only = page.locator(".exhibit-bay").count()
+            check(sc_only == 2, "Wing filter 'Sculptures' filters corridor to 3D marble pedestal sculptures", f"count={sc_only}")
+
+            page.click('.wing-pill[data-wing="all"]')
+            time.sleep(0.25)
+
+            page.click("#directory-btn")
+            page.wait_for_selector("#directory-modal:not([hidden])", timeout=4000)
+            page.fill("#directory-search", "Sun Inside")
+            time.sleep(0.2)
+            dir_hits = page.locator(".dir-card").count()
+            check(dir_hits == 1, "Museum Directory searches across exhibits accurately", f"matches={dir_hits}")
+            # Click result to jump straight to 3D Sculpture Step-Closer Lightbox
+            page.locator(".dir-card").first.click()
             page.wait_for_selector("#inspect-modal:not([hidden])", timeout=4000)
+            time.sleep(0.35)
+
             ins_title = page.locator("#inspect-title").text_content()
-            ins_pal = page.locator(".inspect-dot").count()
-            check(bool(ins_title) and ins_pal >= 3, "Inspection lightbox shows framed artwork, plaque & pigment swatches", f"title='{ins_title}', pigments={ins_pal}")
-            page.screenshot(path=os.path.join(SHOTS_DIR, "03_inspect_lightbox.png"))
+            ins_med = page.locator("#inspect-medium").text_content()
+            ped_cap_vis = page.locator("#inspect-pedestal-cap").is_visible()
+            media_ctrl_vis = page.locator("#inspect-media-controls").is_visible()
+            check(
+                "Sun Inside Arch" in ins_title and "3D Sculpture" in ins_med and ped_cap_vis and media_ctrl_vis,
+                "Step-Closer Inspection Lightbox opens 3D Sculpture on marble plinth with 360° spin & Pause",
+                f"title='{ins_title}', med='{ins_med}'",
+            )
+            page.screenshot(path=os.path.join(SHOTS_DIR, "06_inspect_3d_sculpture.png"))
 
-            page.click("#inspect-next-btn")
-            time.sleep(0.15)
-            ins_title2 = page.locator("#inspect-title").text_content()
-            check(ins_title2 != ins_title, "Gallery walk Next arrow moves smoothly to next artwork", f"'{ins_title}' -> '{ins_title2}'")
+            # Pause / Resume toggle
+            page.click("#inspect-play-btn")
+            paused_txt = page.locator("#inspect-play-btn").text_content()
+            page.click("#inspect-play-btn")
+            check(paused_txt == "Resume", "Lightbox Pause/Resume control toggles cleanly")
             page.click("#inspect-close-btn")
+            time.sleep(0.15)
 
-            # Painter's Studio: draw with Mirror X + Undo/Redo + Frame Picker + Live Preview!
+            # 3. Studio Test A — Small Painting on Wooden Easel
             page.click("#open-studio-btn")
             page.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
-            page.click("#toggle-mirror-btn")
+            page.click('#painting-display-seg .seg-opt[data-display="easel"]')
+            page.click('#size-pills .seg-opt[data-size="12"]')
             page.evaluate("""() => {
               const st = window.__gallery.getStudio();
-              st.setColor('#c84b31');
-              st.paintPixels([[4,4],[5,4],[6,4],[3,5],[7,5],[3,6],[4,7],[5,8],[6,9],[7,10]], '#c84b31');
-              st.setColor('#f6d55c');
-              st.paintPixels([[5,5],[6,5],[5,6],[6,6],[6,7],[7,8]], '#f6d55c');
-              st.setColor('#275942');
-              st.paintPixels([[7,11],[7,12],[6,12],[7,13]], '#275942');
+              st.paintPixels([[4,3],[5,3],[6,3],[7,3],[3,4],[8,4],[3,5],[5,5],[6,5],[8,5],[4,6],[7,6],[5,7],[6,7]], '#c84b31');
+              st.paintPixels([[5,8],[6,8],[5,9],[6,9],[4,9],[7,9]], '#275942');
             }""")
-            page.click('.frame-choice[data-frame="gold"]')
-            page.fill("#art-title-input", "Golden Heart")
+            page.click('.frame-choice[data-frame="terracotta"]')
+            page.fill("#art-title-input", "Red Tulip Study")
             page.fill("#art-artist-input", "Landry")
-            page.fill("#art-note-input", "Painted with mirror mode in the sunlit studio!")
-            time.sleep(0.2)
+            page.fill("#art-note-input", "A small tabletop painting resting on an oak easel.")
+            time.sleep(0.25)
 
-            prev_title = page.locator("#preview-title").text_content()
-            prev_sig = page.locator("#preview-sig").text_content()
+            easel_legs_vis = page.locator("#preview-easel-legs").is_visible()
+            eyebrow_txt = page.locator("#preview-eyebrow").text_content()
             check(
-                prev_title == "Golden Heart" and prev_sig == "Signed by Landry",
-                "Painter's Studio live preview updates title, signature & frame in real time",
-                f"preview='{prev_title} / {prev_sig}'",
+                easel_legs_vis and "Easel" in eyebrow_txt,
+                "Studio 'Small on Easel' swaps live preview onto a wooden A-frame easel",
+                f"eyebrow='{eyebrow_txt}'",
             )
-            page.screenshot(path=os.path.join(SHOTS_DIR, "02_painters_studio.png"))
+            page.screenshot(path=os.path.join(SHOTS_DIR, "03_studio_easel_painting.png"))
 
-            # Test Undo & Redo
-            page.click("#undo-btn")
-            undo_ok = not page.locator("#redo-btn").is_disabled()
-            page.click("#redo-btn")
-            check(undo_ok, "Studio Undo/Redo history works cleanly")
-
-            # Publish into ?demo=6 in-memory wall
             page.click("#publish-btn")
             page.wait_for_selector("#inspect-modal:not([hidden])", timeout=5000)
-            new_cnt = page.evaluate("() => window.__gallery.getWorks().length")
-            can_remove_mine = page.locator("#inspect-remove-btn").is_visible()
-            check(new_cnt == 7 and can_remove_mine, "Signing & hanging adds artwork to the wall with creator-only 'Remove Mine'", f"works={new_cnt}")
+            added_easel = page.evaluate("() => window.__gallery.getWorks().some(w => w.title === 'Red Tulip Study' && w.display === 'easel')")
+            check(added_easel, "Small Easel Painting signs & mounts as an easel bay in the museum")
+            page.click("#inspect-close-btn")
 
-            # 3. Real Shared textdb.dev Multi-Visitor Test (?store=test) — Visitor A hangs, Visitor B sees it!
+            # 4. Studio Test B — 3D Voxel Sculpture
+            page.click("#open-studio-btn")
+            page.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
+            page.click('.medium-tab[data-medium="sculpture"]')
+            time.sleep(0.2)
+            page.click("#sculpt-preset-btn")
+            page.fill("#art-title-input", "Sunlit Obelisk")
+            page.fill("#art-artist-input", "Landry")
+            time.sleep(0.35)
+
+            ped_preview_vis = page.locator("#preview-pedestal-base").is_visible()
+            check(ped_preview_vis, "Studio 3D Sculpture tab renders voxel slice editor + rotating 3D marble pedestal preview")
+            page.screenshot(path=os.path.join(SHOTS_DIR, "04_studio_3d_sculpture.png"))
+
+            page.click("#publish-btn")
+            page.wait_for_selector("#inspect-modal:not([hidden])", timeout=5000)
+            added_sculpt = page.evaluate("() => window.__gallery.getWorks().some(w => w.title === 'Sunlit Obelisk' && w.kind === 'sculpture' && w.display === 'pedestal')")
+            check(added_sculpt, "3D Voxel Sculpture publishes onto a marble museum pedestal")
+            page.click("#inspect-close-btn")
+
+            # 5. Studio Test C — Multi-Frame Pixel Video
+            page.click("#open-studio-btn")
+            page.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
+            page.click('.medium-tab[data-medium="video"]')
+            time.sleep(0.2)
+            page.evaluate("""() => {
+              const st = window.__gallery.getStudio();
+              st.paintPixels([[6,6],[7,6],[8,6],[9,6],[6,7],[9,7],[6,8],[9,8],[6,9],[7,9],[8,9],[9,9]], '#f6d55c');
+            }""")
+            page.click("#vid-dup-frame-btn")
+            page.evaluate("""() => {
+              const st = window.__gallery.getStudio();
+              st.paintPixels([[7,7],[8,7],[7,8],[8,8]], '#e06d53');
+            }""")
+            page.fill("#art-title-input", "Pulse Beacon")
+            page.fill("#art-artist-input", "Landry")
+            time.sleep(0.3)
+
+            frames_cnt = page.locator(".frame-thumb-btn").count()
+            check(frames_cnt == 2, "Video Studio timeline duplicates frames & animates live cinema monitor preview", f"frames={frames_cnt}")
+            page.screenshot(path=os.path.join(SHOTS_DIR, "05_studio_video.png"))
+
+            page.click("#publish-btn")
+            page.wait_for_selector("#inspect-modal:not([hidden])", timeout=5000)
+            added_vid = page.evaluate("() => window.__gallery.getWorks().some(w => w.title === 'Pulse Beacon' && w.kind === 'video' && w.display === 'screen')")
+            check(added_vid, "Pixel Video publishes onto a live looping museum cinema screen")
+            page.click("#inspect-close-btn")
+
+            # 6. Studio Test D — Interpretive Art (Expressive Canvas + Kinetic Light)
+            page.click("#open-studio-btn")
+            page.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
+            page.click('.medium-tab[data-medium="interpretive"]')
+            time.sleep(0.2)
+            # First test Expressive Canvas stroke
+            page.evaluate("""() => {
+              const st = window.__gallery.getStudio();
+              st.addExpressiveOp({ t: 'wash', c: '#388697', a: 0.85, w: 0.08, pts: [0.15,0.75, 0.4,0.45, 0.72,0.55, 0.88,0.25] });
+              st.addExpressiveOp({ t: 'circle', c: '#d87a4a', a: 0.9, w: 0.03, x0: 0.5, y0: 0.45, x1: 0.68, y1: 0.45 });
+            }""")
+            # Now switch to Kinetic Light mode & screenshot + publish
+            page.click('#interp-mode-seg .seg-opt[data-imode="kinetic"]')
+            time.sleep(0.35)
+            page.click('#kinetic-modes .frame-choice[data-kmode="orbits"]')
+            page.fill("#art-title-input", "Solar Orbitals")
+            page.fill("#art-artist-input", "Landry")
+            page.fill("#art-note-input", "Concentric light paths echoing the quiet rhythm of time.")
+            time.sleep(0.3)
+            page.screenshot(path=os.path.join(SHOTS_DIR, "05b_studio_interpretive.png"))
+
+            page.click("#publish-btn")
+            page.wait_for_selector("#inspect-modal:not([hidden])", timeout=5000)
+            added_interp = page.evaluate("() => window.__gallery.getWorks().some(w => w.title === 'Solar Orbitals' && w.kind === 'interpretive' && w.interpMode === 'kinetic')")
+            check(added_interp, "Interpretive Kinetic Light installation publishes live into the museum")
+            page.click("#inspect-close-btn")
+
+            # 7. Codec round-trip sanity across Pixels (12/16/24/32), 3D Voxels (8x8x8), and Video (multi-frame)
+            codec_ok = page.evaluate("""() => {
+              const C = window.PixelCodec;
+              for (const sz of [12, 16, 24, 32]) {
+                const g = Array.from({ length: sz * sz }, (_, i) => C.CURATED_PALETTE[i % C.CURATED_PALETTE.length]);
+                const enc = C.encodeGrid(g, sz);
+                const dec = C.decodeGrid(enc.pal, enc.px, sz);
+                if (dec.length !== g.length) return 'grid_len_' + sz;
+                for (let i = 0; i < g.length; i++) if (dec[i] !== g[i]) return 'grid_val_' + sz;
+              }
+              const vox = new Array(512).fill('');
+              vox[0] = '#e9e4da'; vox[63] = '#d89b3c'; vox[256] = '#2d7a64'; vox[511] = '#3b6ca8';
+              const ev = C.encodeVoxels(vox);
+              const dv = C.decodeVoxels(ev.pal, ev.vx);
+              for (let i = 0; i < 512; i++) if (dv[i] !== vox[i]) return 'vox_' + i;
+
+              const f0 = new Array(256).fill('#1b2f4d');
+              const f1 = new Array(256).fill('#1b2f4d');
+              f0[10] = '#f6d55c'; f1[22] = '#c84b31';
+              const evid = C.encodeVideo([f0, f1], 16);
+              const dvid = C.decodeVideoFrames(evid.pal, evid.frames, 16);
+              if (dvid.length !== 2 || dvid[0][10] !== '#f6d55c' || dvid[1][22] !== '#c84b31') return 'video';
+              return true;
+            }""")
+            check(codec_ok is True, "Lossless RLE codecs verified for 12/16/24/32 paintings, 8x8x8 3D sculptures & multi-frame videos", f"res={codec_ok}")
+
+            # 8. Real Shared textdb.dev Multi-Visitor Test (?store=test) — 3D Sculpture across two independent contexts!
             ctx_a = browser.new_context(viewport={"width": 1280, "height": 800})
             page_a = ctx_a.new_page()
             page_a.goto(f"{base}?store=test", wait_until="networkidle")
             page_a.wait_for_function("() => window.__gallery && window.__gallery.getMode() !== undefined", timeout=10000)
             mode_a = page_a.evaluate("() => window.__gallery.getMode()")
 
+            unique_title = f"Marble Arch {int(time.time()) % 10000}"
             page_a.click("#open-studio-btn")
             page_a.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
-            unique_title = f"Shared Star {int(time.time()) % 10000}"
-            page_a.evaluate("""() => {
-              const st = window.__gallery.getStudio();
-              st.paintPixels([[7,3],[8,3],[7,4],[8,4],[5,6],[6,6],[7,6],[8,6],[9,6],[10,6],[7,8],[8,8]], '#26547c');
-            }""")
+            page_a.click('.medium-tab[data-medium="sculpture"]')
+            page_a.click("#sculpt-preset-btn")
             page_a.fill("#art-title-input", unique_title)
-            page_a.fill("#art-artist-input", "VisitorA")
+            page_a.fill("#art-artist-input", "SculptorA")
             page_a.click("#publish-btn")
             page_a.wait_for_selector("#inspect-modal:not([hidden])", timeout=12000)
             time.sleep(0.6)
 
-            # Visitor B opens a completely separate browser context (zero shared localStorage!)
             ctx_b = browser.new_context(viewport={"width": 1280, "height": 800})
             page_b = ctx_b.new_page()
             page_b.goto(f"{base}?store=test", wait_until="networkidle")
-            page_b.wait_for_selector(".art-card", timeout=12000)
-            b_sees_it = page_b.evaluate("(t) => window.__gallery.getWorks().some(w => w.title === t && w.artist === 'VisitorA')", unique_title)
-            # Visitor B inspects it and MUST NOT see 'Remove Mine'
+            page_b.wait_for_selector(".exhibit-bay.bay-pedestal", timeout=12000)
+            b_sees_it = page_b.evaluate(
+                "(t) => window.__gallery.getWorks().some(w => w.title === t && w.artist === 'SculptorA' && w.kind === 'sculpture')",
+                unique_title,
+            )
             b_id = page_b.evaluate("(t) => (window.__gallery.getWorks().find(w => w.title === t) || {}).id", unique_title)
             if b_id:
                 page_b.evaluate("(id) => window.__gallery.openInspect(id)", b_id)
-                time.sleep(0.2)
+                time.sleep(0.25)
             b_cannot_delete = not page_b.locator("#inspect-remove-btn").is_visible()
             check(
                 mode_a == "remote" and b_sees_it and b_cannot_delete,
-                "Real shared textdb.dev sync: Visitor A's signed art appears immediately for Visitor B (who cannot delete it)",
+                "Real shared textdb.dev sync: Visitor A's 3D Sculpture appears on marble plinth for Visitor B (who cannot delete it)",
                 f"mode={mode_a}, title='{unique_title}'",
             )
 
-            # Visitor A cleans up test artwork from test bucket
+            # Visitor A cleans up test exhibit cleanly
             page_a.click("#inspect-remove-btn")
             time.sleep(1.2)
             a_cleaned = page_a.evaluate("(t) => !window.__gallery.getWorks().some(w => w.title === t)", unique_title)
-            check(a_cleaned, "Creator 'Remove Mine' removes artwork cleanly from shared test wall")
+            check(a_cleaned, "Creator 'Remove Mine' removes test sculpture cleanly from shared bucket")
 
             ctx_a.close()
             ctx_b.close()
 
-            # 4. Codec round-trip sanity across all 3 grid sizes (16, 24, 32)
-            codec_ok = page.evaluate("""() => {
-              const C = window.PixelCodec;
-              for (const sz of [16, 24, 32]) {
-                const g = Array.from({ length: sz * sz }, (_, i) => C.CURATED_PALETTE[i % C.CURATED_PALETTE.length]);
-                const enc = C.encodeGrid(g, sz);
-                const dec = C.decodeGrid(enc.pal, enc.px, sz);
-                if (dec.length !== g.length) return false;
-                for (let i = 0; i < g.length; i++) if (dec[i] !== g[i]) return false;
-              }
-              return true;
-            }""")
-            check(codec_ok, "RLE pixel codec lossless round-trip verified across 16x16, 24x24 & 32x32")
-
             check(len(console_errors) == 0 and len(page_errors) == 0, "Desktop zero console/page errors", f"console={console_errors}, page={page_errors}")
             ctx.close()
 
-            # 5. Mobile 390x844 check (wall + studio)
+            # 9. Mobile 390x844 check (museum hall + studio)
             mctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2)
             mpage = mctx.new_page()
             m_errs = []
             mpage.on("pageerror", lambda e: m_errs.append(str(e)))
-            mpage.goto(f"{base}?demo=6", wait_until="networkidle")
-            mpage.wait_for_selector(".art-card", timeout=8000)
+            mpage.goto(f"{base}?demo=7", wait_until="networkidle")
+            mpage.wait_for_selector(".exhibit-bay", timeout=8000)
+            mpage.evaluate("() => window.__gallery.scrollTo(520)")
+            time.sleep(0.4)
             m_over = mpage.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
-            check(not m_over and len(m_errs) == 0, "Mobile 390x844 gallery wall: zero horizontal overflow & zero errors")
-            mpage.screenshot(path=os.path.join(SHOTS_DIR, "05_mobile_gallery.png"))
+            check(not m_over and len(m_errs) == 0, "Mobile 390x844 walkable museum: zero doc overflow & zero errors", f"errs={m_errs}")
+            mpage.screenshot(path=os.path.join(SHOTS_DIR, "07_mobile_museum.png"))
 
             mpage.click("#open-studio-btn")
             mpage.wait_for_selector("#studio-modal:not([hidden])", timeout=4000)
-            time.sleep(0.2)
+            time.sleep(0.25)
             m_studio_over = mpage.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
-            check(not m_studio_over, "Mobile 390x844 Painter's Studio fits cleanly with zero horizontal overflow")
-            mpage.screenshot(path=os.path.join(SHOTS_DIR, "06_mobile_studio.png"))
+            check(not m_studio_over, "Mobile 390x844 Multi-Medium Studio fits cleanly with zero horizontal overflow")
+            mpage.screenshot(path=os.path.join(SHOTS_DIR, "08_mobile_studio.png"))
 
             mctx.close()
             browser.close()

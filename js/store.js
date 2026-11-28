@@ -1,8 +1,7 @@
 /* ==========================================================================
-   js/store.js — Shared Community Pixel Art Storage (textdb.dev + localStorage)
-   Follows the exact Sea of Thought merge-on-write + read-back-verify pattern:
-   everyone sees everyone's signed paintings, with automatic offline fallback
-   and a separate review-flag bucket.
+   js/store.js — Shared Community Museum Storage (textdb.dev + localStorage)
+   Supports all art mediums (Wall/Easel Paintings, 3D Sculptures, Pixel Videos,
+   Expressive & Kinetic Interpretive Art) with backwards compatibility.
    ========================================================================== */
 
 window.PixelStore = (() => {
@@ -17,19 +16,133 @@ window.PixelStore = (() => {
   const ARTIST_KEY = 'pag:artistName:v1';
   const REPORT_LOCAL_KEY = 'pag:reports:v1';
   const REPORT_SEEN_KEY = 'pag:reported:v1';
-  const MAX_WORKS = 350;
+  const MAX_WORKS = 260;
 
   function cleanStr(v, maxLen, allowNewlines = false) {
     if (typeof v !== 'string') return '';
     let s = v
       .replace(/\r\n?/g, '\n')
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '');
-    if (!allowNewlines) {
-      s = s.replace(/\n+/g, ' ');
-    } else {
-      s = s.replace(/\n{3,}/g, '\n\n');
-    }
+    s = allowNewlines ? s.replace(/\n{3,}/g, '\n\n') : s.replace(/\n+/g, ' ');
     return s.trim().slice(0, maxLen);
+  }
+
+  function cleanExpr(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const bg = Codec.normHex(raw.bg, '#faf7f0');
+    const opsIn = Array.isArray(raw.ops) ? raw.ops.slice(0, 120) : [];
+    const allowedT = new Set(['brush', 'wash', 'spray', 'circle', 'rect', 'tri', 'line']);
+    const ops = [];
+    for (const op of opsIn) {
+      if (!op || !allowedT.has(op.t)) continue;
+      const base = {
+        t: op.t,
+        c: Codec.normHex(op.c, '#1b1a1d'),
+        a: Math.max(0.08, Math.min(1, Number(op.a) || 1)),
+      };
+      if (op.t === 'brush' || op.t === 'wash' || op.t === 'spray') {
+        const ptsIn = Array.isArray(op.pts) ? op.pts.slice(0, 180) : [];
+        const pts = [];
+        for (let i = 0; i < ptsIn.length; i++) {
+          const v = Number(ptsIn[i]);
+          if (Number.isFinite(v)) pts.push(Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000);
+        }
+        if (pts.length < 2) continue;
+        base.w = Math.max(0.006, Math.min(0.16, Number(op.w) || 0.03));
+        base.pts = pts;
+        if (op.t === 'spray') base.sd = (Number(op.sd) || 17) | 0;
+        ops.push(base);
+      } else {
+        const x0 = Number(op.x0), y0 = Number(op.y0), x1 = Number(op.x1), y1 = Number(op.y1);
+        if (![x0, y0, x1, y1].every(Number.isFinite)) continue;
+        base.x0 = Math.round(Math.max(0, Math.min(1, x0)) * 1000) / 1000;
+        base.y0 = Math.round(Math.max(0, Math.min(1, y0)) * 1000) / 1000;
+        base.x1 = Math.round(Math.max(0, Math.min(1, x1)) * 1000) / 1000;
+        base.y1 = Math.round(Math.max(0, Math.min(1, y1)) * 1000) / 1000;
+        if (op.t === 'line') base.w = Math.max(0.006, Math.min(0.12, Number(op.w) || 0.025));
+        ops.push(base);
+      }
+    }
+    return { bg, ops };
+  }
+
+  function cleanKinetic(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const validModes = new Set(Codec.KINETIC_MODES.map((m) => m.id));
+    const mode = validModes.has(raw.mode) ? raw.mode : 'waves';
+    const pal = Array.isArray(raw.pal) && raw.pal.length >= 3
+      ? raw.pal.slice(0, 6).map((c) => Codec.normHex(c))
+      : ['#1b2f4d', '#c84b31', '#f6d55c', '#66c2b4'];
+    return {
+      mode,
+      pal,
+      speed: Math.max(0.2, Math.min(3, Math.round((Number(raw.speed) || 1) * 10) / 10)),
+      density: Math.max(3, Math.min(18, Math.round(Number(raw.density) || 8))),
+      seed: Math.max(1, Math.min(9999, Math.round(Number(raw.seed) || 17))),
+    };
+  }
+
+  function cleanOne(w) {
+    if (!w || typeof w !== 'object') return null;
+    const id = cleanStr(w.id, 44);
+    const n = Number(w.n);
+    const ts = Number(w.ts);
+    if (!id || !Number.isFinite(ts) || !Number.isFinite(n)) return null;
+
+    const kind = Codec.validKind(w.kind || 'painting');
+    const display = Codec.validDisplay(w.display, kind);
+    const base = {
+      id,
+      n: Math.max(1, Math.round(n)),
+      ts: Math.round(ts),
+      kind,
+      display,
+      title: cleanStr(w.title, 36) || 'Untitled',
+      artist: cleanStr(w.artist, 24) || 'Anonymous',
+      note: cleanStr(w.note, 180, true),
+      frame: Codec.validFrame(w.frame),
+    };
+
+    if (kind === 'sculpture') {
+      const vx = typeof w.vx === 'string' ? w.vx.replace(/[^0-9A-Za-j]/g, '').slice(0, 2600) : '';
+      const pal = Array.isArray(w.pal) ? w.pal.slice(0, 35).map((c) => Codec.normHex(c)) : [];
+      if (!vx || !pal.length) return null;
+      return { ...base, pal, vx };
+    }
+
+    if (kind === 'video') {
+      const sz = Codec.validSize(w.sz || 16);
+      const pal = Array.isArray(w.pal) ? w.pal.slice(0, 36).map((c) => Codec.normHex(c)) : [];
+      const frames = Array.isArray(w.frames)
+        ? w.frames
+            .slice(0, 12)
+            .map((f) => (typeof f === 'string' ? f.replace(/[^0-9A-Za-j]/g, '').slice(0, 2000) : ''))
+            .filter(Boolean)
+        : [];
+      if (!pal.length || !frames.length) return null;
+      const fps = Math.max(2, Math.min(12, Math.round(Number(w.fps) || 5)));
+      return { ...base, sz, fps, pal, frames };
+    }
+
+    if (kind === 'interpretive') {
+      const interpMode = w.interpMode === 'kinetic' ? 'kinetic' : 'expressive';
+      if (interpMode === 'kinetic') {
+        const kinetic = cleanKinetic(w.kinetic);
+        if (!kinetic) return null;
+        return { ...base, interpMode: 'kinetic', pal: kinetic.pal, kinetic };
+      }
+      const expr = cleanExpr(w.expr);
+      if (!expr || !expr.ops.length) return null;
+      const used = Array.from(new Set([expr.bg, ...expr.ops.map((o) => o.c)])).slice(0, 14);
+      return { ...base, interpMode: 'expressive', pal: used, expr };
+    }
+
+    // Default: pixel painting (Wall or Easel) — 100% backwards-compatible with v1 records!
+    const sz = Codec.validSize(w.sz);
+    const px = typeof w.px === 'string' ? w.px.replace(/[^0-9A-Za-j]/g, '').slice(0, 4200) : '';
+    const pal = Array.isArray(w.pal) ? w.pal.slice(0, 36).map((c) => Codec.normHex(c)) : [];
+    if (!px || !pal.length) return null;
+    return { ...base, sz, pal, px };
   }
 
   function cleanWorks(arr) {
@@ -37,28 +150,10 @@ window.PixelStore = (() => {
     const seen = Object.create(null);
     const out = [];
     for (let i = 0; i < arr.length; i++) {
-      const w = arr[i];
-      if (!w || typeof w !== 'object') continue;
-      const id = cleanStr(w.id, 44);
-      const n = Number(w.n);
-      const ts = Number(w.ts);
-      const sz = Codec.validSize(w.sz);
-      const px = typeof w.px === 'string' ? w.px.replace(/[^0-9A-Za-j]/g, '').slice(0, 4200) : '';
-      const pal = Array.isArray(w.pal) ? w.pal.slice(0, 36).map(Codec.normHex) : [];
-      if (!id || seen[id] || !Number.isFinite(ts) || !Number.isFinite(n) || !px || !pal.length) continue;
-      seen[id] = 1;
-      out.push({
-        id,
-        n: Math.max(1, Math.round(n)),
-        ts: Math.round(ts),
-        title: cleanStr(w.title, 36) || 'Untitled',
-        artist: cleanStr(w.artist, 24) || 'Anonymous',
-        note: cleanStr(w.note, 160, true),
-        frame: Codec.validFrame(w.frame),
-        sz,
-        pal,
-        px,
-      });
+      const item = cleanOne(arr[i]);
+      if (!item || seen[item.id]) continue;
+      seen[item.id] = 1;
+      out.push(item);
     }
     return out.sort((a, b) => a.n - b.n || a.ts - b.ts);
   }
@@ -148,7 +243,7 @@ window.PixelStore = (() => {
     }
 
     async function rWrite(list) {
-      const payload = JSON.stringify({ v: 1, works: list.slice(-MAX_WORKS) });
+      const payload = JSON.stringify({ v: 2, works: list.slice(-MAX_WORKS) });
       const resp = await fetch(bucketUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
@@ -197,19 +292,8 @@ window.PixelStore = (() => {
       },
 
       async add(rec) {
-        const mine = {
-          id: uid(),
-          n: 0,
-          ts: Date.now(),
-          title: cleanStr(rec.title, 36) || 'Untitled',
-          artist: cleanStr(rec.artist, 24) || 'Anonymous',
-          note: cleanStr(rec.note, 160, true),
-          frame: Codec.validFrame(rec.frame),
-          sz: Codec.validSize(rec.sz),
-          pal: Array.isArray(rec.pal) ? rec.pal.slice(0, 36).map(Codec.normHex) : [],
-          px: typeof rec.px === 'string' ? rec.px.replace(/[^0-9A-Za-j]/g, '').slice(0, 4200) : '',
-        };
-        if (!mine.px || !mine.pal.length) throw new Error('empty artwork');
+        const mine = cleanOne({ ...rec, id: uid(), n: 1, ts: Date.now() });
+        if (!mine) throw new Error('invalid artwork');
 
         saveArtistName(mine.artist);
 
@@ -298,6 +382,7 @@ window.PixelStore = (() => {
           id: uid(),
           workId: work.id,
           n: work.n,
+          kind: work.kind,
           ts: Date.now(),
           title: work.title,
           artist: work.artist,
@@ -306,9 +391,7 @@ window.PixelStore = (() => {
         };
         try {
           const seen = JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) || '{}');
-          if (seen[work.id] && Date.now() - seen[work.id] < 3600000) {
-            return { duplicate: true };
-          }
+          if (seen[work.id] && Date.now() - seen[work.id] < 3600000) return { duplicate: true };
           seen[work.id] = Date.now();
           localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify(seen));
         } catch (_) {}

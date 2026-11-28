@@ -1,28 +1,29 @@
 # Pixel Art Gallery
 
-A shared sunlit community pixel art gallery — inspired by **Sea of Thought**. Anyone can step up to the Painter’s Studio, paint pixel art (`16×16`, `24×24`, or `32×32`), pick a gallery frame, sign their name, and hang their artwork on the shared wall for everyone else to browse, inspect, and download.
+A sunlit, walkable community art museum where anyone can stroll through the hall, inspect signed visitor works up close, and create & leave their own art across multiple mediums.
 
-Live at: **https://landrcy.github.io/pixel-art-gallery/**
+**Live museum:** https://landrcy.github.io/pixel-art-gallery/
 
-## Features
-- **Shared Community Gallery Wall (`js/store.js`)**: Uses the same keyless `textdb.dev` merge-on-write + read-back verification pattern as Sea of Thought, with automatic `localStorage` fallback if offline and a separate review-flag bucket.
-  - Production bucket: `https://textdb.dev/api/data/pixel-art-gallery-site-7f4e9b2c81a3`
-  - Test bucket (`?store=test`): `https://textdb.dev/api/data/pixel-art-gallery-test-3d8a1e6f4c92`
-  - Review queue: `https://textdb.dev/api/data/pixel-art-gallery-reports-9c5b2a7e14f8`
-- **Tactile Painter’s Studio (`js/studio.js`)**:
-  - `16×16`, `24×24`, and `32×32` canvases with crisp pixel-perfect rendering (`image-rendering: pixelated`).
-  - Pencil (Bresenham stroke interpolation), Eraser (+ right-click erase), Flood Fill Bucket, Straight Line with live preview, Eyedropper, Horizontal Mirror Symmetry (`M`), Pixel Grid toggle, Flip Horizontal, and 60-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
-  - 32 curated studio pigments + custom color picker + 5 paper background tints + 5 handcrafted gallery frames (*Warm Oak*, *Gilded Brass*, *Gallery Ebony*, *Chalk Ivory*, *Terracotta*) with a live framed preview.
-- **Step Closer Inspection Lightbox (`js/app.js`)**:
-  - Click any painting on the wall to inspect it up close with its full museum plaque, catalog number (`#1`, `#2`…), artist signature, date, note, pigments used, crisp 512×512 PNG download, shareable `#art-N` link, `←`/`→` gallery walk, creator-only `Remove Mine`, and `Flag for review`.
-- **Compact RLE Pixel Codec (`js/codec.js`)**: Compresses pixel grids unambiguously into tiny JSON records (~120–600 bytes per artwork) so hundreds of community works load quickly.
+## Art Forms & Museum Display
 
-## Query Parameters
-- `?demo=6` — Preview the wall with 6 handcrafted in-memory artworks (nothing saved to the shared bucket)
-- `?store=test` — Use the isolated test `textdb.dev` bucket
-- `?local=1` — Force local-only `localStorage` mode
-- `#art-N` — Deep-link straight to artwork `#N`
+- **Wall Paintings** — Large framed pixel paintings (`16×16`, `24×24`, `32×32`) hung at eye level under overhead brass track spotlights, with 5 gallery frame options (Warm Oak, Gilded Brass, Gallery Ebony, Chalk Ivory, Terracotta).
+- **Small Easel Studies** — Intimate paintings (`12×12`, `16×16`) resting on handcrafted wooden A-frame oak easels standing on the gallery floor.
+- **3D Voxel Sculptures** — `8×8×8` layer-by-layer 3D sculptures built with Carrara Marble, Warm Clay, Cast Bronze, Gilded Gold, Celadon Jade, Obsidian, Cobalt Glass, Rose Quartz, or any custom color. Sculptures gently turn atop fluted cream-marble pedestals and can be dragged 360° up close.
+- **Looping Videos** — `16×16` multi-frame animations (`1–12` frames, `2–12 fps`) with onion-skinning and frame duplication, screened live on museum cinema monitors.
+- **Interpretive Art** — Choose between **Expressive Canvas** (freehand brush, watercolor wash, spray/splatter, circles, triangles, blocks, and lines) or **Kinetic Light** (6 live generative museum installations: Rippling Waves, Orbital Rings, Constellation, Lissajous, Chromatic Loom, and Breathing Aurora), displayed on either the wall or an easel with an optional artist statement.
 
-## Running Locally
-Serve the directory over HTTP (`python3 -m http.server 8000`) and open `index.html`.
-- Automated verification: `python3 tests/verify.py`
+## Strolling Through the Museum
+
+- Enter through the arched **Entrance Atrium** and click **Walk Into Hall →**, use `←` / `→` or `A` / `D`, drag the hall, or scroll horizontally.
+- Filter by museum wing (**All Art**, **Paintings**, **Sculptures**, **Videos**, **Interpretive**) or open the **Directory** to search and jump straight to any exhibit.
+- Click any piece to step closer, rotate 3D sculptures 360°, pause/resume videos, export a 512×512 PNG, copy a direct `#art-N` link, or remove your own exhibits.
+
+## Architecture & Verification
+
+- **Pure static frontend** (zero build step, zero third-party frameworks): `index.html`, `css/style.css`, `js/codec.js`, `js/store.js`, `js/studio.js`, `js/app.js`.
+- **Shared community storage**: Compact RLE-encoded exhibits synced via `textdb.dev` with backwards compatibility for v1 paintings, creator-only removal, and automatic `localStorage` fallback offline.
+- **Preview & testing flags**:
+  - `?demo=7` — Preview hall populated with all exhibit types (no writes to shared storage).
+  - `?local=1` — Local-only sandbox stored in `localStorage`.
+  - `?store=test` — Isolated shared `textdb.dev` test bucket.
+- Run the end-to-end Playwright suite: `python3 tests/verify.py`.
